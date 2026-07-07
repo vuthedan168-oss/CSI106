@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Antigravity Quizizz - Luyện Tập Trắc Nghiệm</title>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- FontAwesome for Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- Mammoth.js for Word Parsing -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+  <!-- Marked.js for rendering AI (Markdown) responses -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.2/marked.min.js"></script>
+  <!-- KaTeX for rendering math expressions like $O(n \log n)$ -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+  <!-- Custom Styling -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Background Decorations -->
+  <div class="bg-glow bg-glow-1"></div>
+  <div class="bg-glow bg-glow-2"></div>
+  
+  <!-- Canvas for Confetti -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <div class="app-container">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="logo">
+        <i class="fa-solid fa-graduation-cap"></i>
+        <span>Antigravity Quiz</span>
+      </div>
+      <div class="header-actions">
+        <button id="api-settings-btn" class="icon-btn" title="Cài đặt (Thời gian làm bài, API Key AI)">
+          <i class="fa-solid fa-gear"></i>
+        </button>
+        <button id="theme-toggle-btn" class="icon-btn" title="Đổi giao diện">
+          <i class="fa-solid fa-moon"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content Panel -->
+    <main class="main-content">
+      
+      <!-- 1. DASHBOARD VIEW -->
+      <section id="dashboard-view" class="view active">
+        <div class="dashboard-hero">
+          <h1>Học Tập Vui Vẻ, Ôn Luyện Đỉnh Cao</h1>
+          <p>Tải file câu hỏi Word (.docx) hoặc Text (.txt) của bạn lên, hệ thống sẽ tự động chuyển đổi thành bộ câu hỏi trắc nghiệm cực đẹp như Quizizz!</p>
+        </div>
+
+        <div class="upload-section card">
+          <div id="drop-zone" class="drop-zone">
+            <i class="fa-solid fa-cloud-arrow-up upload-icon"></i>
+            <h3>Kéo & Thả file câu hỏi tại đây</h3>
+            <p>Hoặc bấm để duyệt file từ máy tính</p>
+            <span class="file-types">Hỗ trợ định dạng: .docx, .txt</span>
+            <input type="file" id="file-input" accept=".docx,.txt" style="display: none;">
+          </div>
+        </div>
+
+        <div class="quizzes-section">
+          <div class="section-header">
+            <h2><i class="fa-solid fa-list-check"></i> Bộ Đề Đã Lưu</h2>
+            <span id="quiz-count-badge" class="badge">0 đề</span>
+          </div>
+
+          <div id="quizzes-list" class="quizzes-list">
+            <!-- Dynamic quiz cards will be injected here -->
+            <div class="no-data">
+              <i class="fa-regular fa-folder-open"></i>
+              <p>Chưa có bộ đề nào được tạo. Hãy tải file lên ở trên để bắt đầu!</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. REVIEW & EDIT VIEW -->
+      <section id="review-view" class="view">
+        <div class="view-header">
+          <button class="back-btn btn-text" id="review-back-btn">
+            <i class="fa-solid fa-arrow-left"></i> Quay lại
+          </button>
+          <h2><i class="fa-solid fa-pen-to-square"></i> Kiểm Tra & Chỉnh Sửa Câu Hỏi</h2>
+        </div>
+
+        <div class="card quiz-info-card">
+          <div class="form-group">
+            <label for="quiz-title-input">Tên bộ đề</label>
+            <input type="text" id="quiz-title-input" class="form-control title-input" placeholder="Nhập tên bộ đề...">
+          </div>
+        </div>
+
+        <div id="review-questions-list" class="review-questions-list">
+          <!-- Questions will be dynamically loaded here -->
+        </div>
+
+        <div class="review-actions-bottom">
+          <button id="add-question-btn" class="btn btn-secondary">
+            <i class="fa-solid fa-plus"></i> Thêm câu hỏi mới
+          </button>
+        </div>
+
+        <footer class="review-footer sticky-footer">
+          <div class="footer-buttons">
+            <button id="cancel-review-btn" class="btn btn-outline">Hủy bỏ</button>
+            <button id="save-exit-btn" class="btn btn-info"><i class="fa-solid fa-bookmark"></i> Chỉ lưu đề</button>
+            <button id="save-play-btn" class="btn btn-primary"><i class="fa-solid fa-circle-play"></i> Lưu & Bắt đầu làm</button>
+          </div>
+        </footer>
+      </section>
+
+      <!-- 3. PLAY VIEW (GAMEPLAY) -->
+      <section id="play-view" class="view">
+        <div class="play-header">
+          <button id="quit-play-btn" class="btn-text quit-btn" title="Thoát">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+          <div class="play-meta">
+            <span id="play-title" class="quiz-play-title">Tên Bộ Đề</span>
+          </div>
+          <div class="game-stats">
+            <div class="stat-badge score" title="Điểm số">
+              <i class="fa-solid fa-star text-warning"></i>
+              <span id="play-score">0</span>
+            </div>
+            <div class="stat-badge streak" id="play-streak-badge" style="display: none;" title="Chuỗi đúng liên tiếp">
+              <i class="fa-solid fa-fire text-danger"></i>
+              <span id="play-streak">0</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Progress Tracker -->
+        <div class="progress-container">
+          <div class="progress-bar-bg">
+            <div id="play-progress" class="progress-bar" style="width: 0%;"></div>
+          </div>
+          <div class="progress-text">
+            <span>Câu <strong id="current-question-num">1</strong>/<span id="total-questions-num">10</span></span>
+            <span id="timer-display"><i class="fa-regular fa-clock"></i> <span id="time-left">--</span>s</span>
+          </div>
+        </div>
+
+        <!-- Question Card -->
+        <div class="play-area">
+          <div class="question-card card" id="question-card">
+            <button id="ai-explain-btn" class="icon-btn ai-explain-play-btn" title="Chưa hiểu câu này? Hỏi Trợ lý AI">
+              <span aria-hidden="true">🧠</span><span>Hỏi AI</span>
+            </button>
+            <div class="question-text" id="play-question-text">
+              Nội dung câu hỏi sẽ hiển thị ở đây?
+            </div>
+          </div>
+
+          <!-- Options Grid -->
+          <div class="options-grid" id="play-options-grid">
+            <!-- Option buttons will be injected here -->
+          </div>
+        </div>
+
+        <!-- Feedback Overlay / Next Panel -->
+        <div id="feedback-panel" class="feedback-panel">
+          <div class="feedback-content">
+            <div class="feedback-icon-wrap" id="feedback-icon-wrap">
+              <i id="feedback-icon" class="fa-solid"></i>
+            </div>
+            <div class="feedback-text">
+              <h3 id="feedback-title">Chính xác!</h3>
+              <p id="feedback-message">Bạn đã trả lời đúng câu hỏi này.</p>
+            </div>
+            <button id="next-question-btn" class="btn btn-primary">
+              Tiếp theo <i class="fa-solid fa-arrow-right"></i>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. RESULTS VIEW -->
+      <section id="results-view" class="view">
+        <div class="results-hero">
+          <div class="trophy-wrap">
+            <i class="fa-solid fa-trophy trophy-icon"></i>
+          </div>
+          <h1 id="results-heading">Hoàn thành xuất sắc!</h1>
+          <p id="results-subheading">Chúc mừng bạn đã hoàn thành bộ đề ôn luyện này!</p>
+        </div>
+
+        <!-- Stat Cards -->
+        <div class="stats-grid">
+          <div class="stat-card card">
+            <div class="stat-icon circle-acc" id="accuracy-circle">
+              <span id="accuracy-value">0%</span>
+            </div>
+            <h4>Độ chính xác</h4>
+          </div>
+
+          <div class="stat-card card">
+            <div class="stat-icon"><i class="fa-solid fa-check text-success"></i></div>
+            <h3 id="correct-count">0/0</h3>
+            <h4>Số câu đúng</h4>
+          </div>
+
+          <div class="stat-card card">
+            <div class="stat-icon"><i class="fa-solid fa-fire text-danger"></i></div>
+            <h3 id="max-streak">0</h3>
+            <h4>Chuỗi đúng nhiều nhất</h4>
+          </div>
+
+          <div class="stat-card card">
+            <div class="stat-icon"><i class="fa-solid fa-clock text-info"></i></div>
+            <h3 id="time-spent">00:00</h3>
+            <h4>Thời gian làm bài</h4>
+          </div>
+        </div>
+
+        <!-- Action Options -->
+        <div class="results-actions">
+          <button id="retry-mistakes-btn" class="btn btn-danger">
+            <i class="fa-solid fa-rotate-left"></i> Ôn lại các câu sai
+          </button>
+          <button id="restart-quiz-btn" class="btn btn-primary">
+            <i class="fa-solid fa-arrows-rotate"></i> Làm lại từ đầu
+          </button>
+          <button id="go-home-btn" class="btn btn-outline">
+            <i class="fa-solid fa-house"></i> Về trang chủ
+          </button>
+        </div>
+
+        <!-- Question Review Sheet -->
+        <div class="results-review-section">
+          <h2>Chi Tiết Bài Làm</h2>
+          <div id="results-review-list" class="results-review-list">
+            <!-- Review cards will be injected here -->
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Footer Info -->
+    <footer class="app-footer-info">
+      <p>&copy; 2026 Antigravity Quiz. Designed for active learning.</p>
+    </footer>
+  </div>
+
+  <!-- Checkpoint Milestone Modal -->
+  <div id="checkpoint-modal" class="modal-overlay">
+    <div class="modal-content checkpoint-content">
+      <div class="checkpoint-icon">🏁</div>
+      <h3>Cột mốc: <span id="checkpoint-progress"></span> câu!</h3>
+      <p id="checkpoint-stats" class="checkpoint-stats-text"></p>
+      <div class="modal-footer" style="flex-direction: column; gap: 10px;">
+        <button id="checkpoint-retry-btn" class="btn btn-outline" style="width: 100%;">
+          <i class="fa-solid fa-rotate-left"></i> Làm lại các câu sai vừa qua
+        </button>
+        <button id="checkpoint-continue-btn" class="btn btn-primary" style="width: 100%;">
+          <i class="fa-solid fa-arrow-right"></i> Tiếp tục làm bài
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI API Key Settings Modal -->
+  <div id="api-key-modal" class="modal-overlay">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-gear"></i> Cài đặt</h3>
+        <button id="close-modal-btn" class="modal-close-btn"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div class="form-group">
+        <label for="time-per-question-select">⏱️ Thời gian cho mỗi câu hỏi</label>
+        <select id="time-per-question-select" class="form-control">
+          <option value="15">15 giây</option>
+          <option value="30">30 giây</option>
+          <option value="45">45 giây</option>
+          <option value="60" selected>60 giây (mặc định)</option>
+          <option value="90">90 giây</option>
+          <option value="120">120 giây</option>
+          <option value="0">Không giới hạn</option>
+        </select>
+      </div>
+
+      <hr style="border-color: var(--card-border); margin: 20px 0;">
+
+      <div class="api-instructions">
+        <i class="fa-solid fa-circle-info"></i>
+        <div>
+          Tính năng 🧠 AI giải thích câu hỏi dùng <strong>Google Gemini API</strong> (miễn phí).
+          Lấy API Key tại <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>,
+          sau đó dán vào ô bên dưới. Key chỉ được lưu trên trình duyệt của bạn (localStorage), không gửi lên máy chủ nào khác ngoài Google.
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="gemini-key-input">Gemini API Key</label>
+        <input type="password" id="gemini-key-input" class="form-control" placeholder="AIzaSy...">
+      </div>
+
+      <div id="api-status-msg" class="api-status-msg"></div>
+
+      <div class="modal-footer">
+        <button id="test-api-btn" class="btn btn-outline">
+          <i class="fa-solid fa-plug-circle-check"></i> Kiểm tra kết nối AI
+        </button>
+        <button id="save-api-btn" class="btn btn-primary">
+          <i class="fa-solid fa-floppy-disk"></i> Lưu cài đặt
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI Chat Sidebar -->
+  <div id="ai-chat-sidebar" class="ai-sidebar">
+    <div class="sidebar-header">
+      <div class="sidebar-title"><i class="fa-solid fa-brain"></i> Trợ lý AI</div>
+      <div class="sidebar-actions">
+        <button id="clear-chat-btn" class="sidebar-action-btn" title="Xóa hội thoại">
+          <i class="fa-solid fa-trash"></i>
+        </button>
+        <button id="close-chat-btn" class="sidebar-action-btn" title="Đóng">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+    </div>
+
+    <div id="ai-chat-messages" class="sidebar-messages"></div>
+
+    <div class="sidebar-footer">
+      <textarea id="ai-chat-input" rows="1" placeholder="Hỏi thêm về câu hỏi này..."></textarea>
+      <button id="ai-chat-send-btn" class="btn btn-primary" title="Gửi">
+        <i class="fa-solid fa-paper-plane"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- App logic script -->
+  <script src="app.js"></script>
+</body>
+</html>
