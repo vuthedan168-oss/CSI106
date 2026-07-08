@@ -939,16 +939,35 @@ function parseQuizAndLoadEditorFromHtml(html, defaultTitle) {
   
   const normalizedLines = [];
   
-  // Extract paragraphs, list items, and table rows
-  tempDiv.querySelectorAll('p, li, tr').forEach(el => {
-    const textContent = el.textContent.trim();
-    const innerHTML = el.innerHTML.trim();
-    if (textContent) {
-      normalizedLines.push({
-        text: textContent,
-        html: innerHTML
-      });
-    }
+  // Extract paragraphs, list items, table rows, AND headings.
+  // QUAN TRỌNG (1): một số file .docx đánh số câu hỏi bằng style "Heading"
+  // (ví dụ "Heading 3"), mammoth.js sẽ chuyển thành thẻ <h1>-<h6> chứ
+  // không phải <p>. Nếu bỏ sót các thẻ heading này, toàn bộ dòng câu hỏi
+  // sẽ biến mất trước khi vào bộ phân tích -> báo "Không tìm thấy câu hỏi
+  // nào" dù file hoàn toàn hợp lệ.
+  //
+  // QUAN TRỌNG (2): nhiều file Word gộp CẢ 4 đáp án A/B/C/D vào chung
+  // MỘT thẻ <p> duy nhất, ngăn cách bằng thẻ <br> (không phải các đoạn
+  // <p> riêng biệt cho từng đáp án). Nếu lấy thẳng el.textContent, các
+  // thẻ <br> bị "nuốt mất" hoàn toàn (không hề chèn khoảng trắng hay
+  // xuống dòng), khiến các đáp án bị dính liền vào nhau thành một chuỗi
+  // vô nghĩa (vd: "A. DesignB. TestingC. Analysis..."), làm bộ phân tích
+  // không nhận diện được đáp án nào cả. Vì vậy phải tách theo <br> trước,
+  // biến mỗi đoạn giữa các <br> thành MỘT dòng riêng.
+  tempDiv.querySelectorAll('p, li, tr, h1, h2, h3, h4, h5, h6').forEach(el => {
+    const segments = el.innerHTML.split(/<br\s*\/?>/i);
+    segments.forEach(seg => {
+      const segEl = document.createElement('div');
+      segEl.innerHTML = seg;
+      const textContent = segEl.textContent.trim();
+      const innerHTML = segEl.innerHTML.trim();
+      if (textContent) {
+        normalizedLines.push({
+          text: textContent,
+          html: innerHTML
+        });
+      }
+    });
   });
   
   const questions = parseQuizFromLines(normalizedLines);
