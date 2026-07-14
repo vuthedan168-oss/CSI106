@@ -152,9 +152,14 @@
         <!-- Question Card -->
         <div class="play-area">
           <div class="question-card card" id="question-card">
-            <button id="ai-explain-btn" class="icon-btn ai-explain-play-btn" title="Chưa hiểu câu này? Hỏi Trợ lý AI">
-              <span aria-hidden="true">🧠</span><span>Hỏi AI</span>
-            </button>
+            <div class="question-card-actions">
+              <button id="translate-btn" class="icon-btn ai-explain-play-btn translate-play-btn" title="Dịch câu hỏi & đáp án (tự nhận diện dịch Anh↔Việt)">
+                <span aria-hidden="true">🌐</span><span>Dịch</span>
+              </button>
+              <button id="ai-explain-btn" class="icon-btn ai-explain-play-btn" title="Chưa hiểu câu này? Hỏi Trợ lý AI">
+                <span aria-hidden="true">🧠</span><span>Hỏi AI</span>
+              </button>
+            </div>
             <div class="question-text" id="play-question-text">
               Nội dung câu hỏi sẽ hiển thị ở đây?
             </div>
