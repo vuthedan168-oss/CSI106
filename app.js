@@ -164,6 +164,9 @@ const State = {
   totalTimeSpent: 0,
   userAnswers: [], // Array to log user inputs
 
+  // Chế độ dịch song ngữ khi làm bài — bật/tắt bằng nút "Dịch" trong Play view
+  translateMode: false,
+
   // Checkpoint (milestone every 10 questions) state
   lastCheckpointIndex: 0,
   checkpointPause: null,
@@ -319,7 +322,8 @@ const elements = {
   aiChatMessages: document.getElementById('ai-chat-messages'),
   aiChatInput: document.getElementById('ai-chat-input'),
   aiChatSendBtn: document.getElementById('ai-chat-send-btn'),
-  aiExplainBtn: document.getElementById('ai-explain-btn')
+  aiExplainBtn: document.getElementById('ai-explain-btn'),
+  translateBtn: document.getElementById('translate-btn')
 };
 // Initialize App
 window.addEventListener('DOMContentLoaded', () => {
@@ -488,6 +492,23 @@ elements.quitPlayBtn.addEventListener('click', () => {
 
   // AI Chat Sidebar Event Listeners
   elements.aiExplainBtn.addEventListener('click', explainCurrentQuestionWithAi);
+
+  if (elements.translateBtn) {
+    elements.translateBtn.addEventListener('click', () => {
+      if (!State.activeQuiz) return;
+      const q = State.activeQuiz.questions[State.currentQuestionIndex];
+      if (State.translateMode) {
+        // Tắt dịch -> quay lại bản gốc ngay lập tức, không cần gọi AI lại
+        State.translateMode = false;
+        renderOriginalContent(q);
+        updateTranslateButtonUI('idle');
+      } else {
+        State.translateMode = true;
+        updateTranslateButtonUI('loading');
+        applyTranslationView(q);
+      }
+    });
+  }
   elements.closeChatBtn.addEventListener('click', closeAiSidebar);
   elements.clearChatBtn.addEventListener('click', clearAiChatHistory);
   elements.aiChatSendBtn.addEventListener('click', sendUserChatMessage);
@@ -939,35 +960,16 @@ function parseQuizAndLoadEditorFromHtml(html, defaultTitle) {
   
   const normalizedLines = [];
   
-  // Extract paragraphs, list items, table rows, AND headings.
-  // QUAN TRỌNG (1): một số file .docx đánh số câu hỏi bằng style "Heading"
-  // (ví dụ "Heading 3"), mammoth.js sẽ chuyển thành thẻ <h1>-<h6> chứ
-  // không phải <p>. Nếu bỏ sót các thẻ heading này, toàn bộ dòng câu hỏi
-  // sẽ biến mất trước khi vào bộ phân tích -> báo "Không tìm thấy câu hỏi
-  // nào" dù file hoàn toàn hợp lệ.
-  //
-  // QUAN TRỌNG (2): nhiều file Word gộp CẢ 4 đáp án A/B/C/D vào chung
-  // MỘT thẻ <p> duy nhất, ngăn cách bằng thẻ <br> (không phải các đoạn
-  // <p> riêng biệt cho từng đáp án). Nếu lấy thẳng el.textContent, các
-  // thẻ <br> bị "nuốt mất" hoàn toàn (không hề chèn khoảng trắng hay
-  // xuống dòng), khiến các đáp án bị dính liền vào nhau thành một chuỗi
-  // vô nghĩa (vd: "A. DesignB. TestingC. Analysis..."), làm bộ phân tích
-  // không nhận diện được đáp án nào cả. Vì vậy phải tách theo <br> trước,
-  // biến mỗi đoạn giữa các <br> thành MỘT dòng riêng.
-  tempDiv.querySelectorAll('p, li, tr, h1, h2, h3, h4, h5, h6').forEach(el => {
-    const segments = el.innerHTML.split(/<br\s*\/?>/i);
-    segments.forEach(seg => {
-      const segEl = document.createElement('div');
-      segEl.innerHTML = seg;
-      const textContent = segEl.textContent.trim();
-      const innerHTML = segEl.innerHTML.trim();
-      if (textContent) {
-        normalizedLines.push({
-          text: textContent,
-          html: innerHTML
-        });
-      }
-    });
+  // Extract paragraphs, list items, and table rows
+  tempDiv.querySelectorAll('p, li, tr').forEach(el => {
+    const textContent = el.textContent.trim();
+    const innerHTML = el.innerHTML.trim();
+    if (textContent) {
+      normalizedLines.push({
+        text: textContent,
+        html: innerHTML
+      });
+    }
   });
   
   const questions = parseQuizFromLines(normalizedLines);
@@ -1044,7 +1046,13 @@ function parseQuizFromLines(rawLines) {
     }
     
     // Check for single option: e.g. "A. Hà nội"
-    const optMatch = text.match(/^([A-F])[\.\):\-\s]\s*(.*)/i);
+    // LƯU Ý: bắt buộc có dấu câu (. ) : -) ngay sau chữ cái, KHÔNG coi
+    // khoảng trắng đơn thuần là dấu phân cách. Nếu không, một dòng công
+    // thức toán/logic bị ngắt giữa chừng (ví dụ "A ∨ B" hoặc "A \\lor B$")
+    // sẽ bị hiểu nhầm thành đáp án mới "A" — đây chính là nguyên nhân gây
+    // ra tình trạng đáp án bị trùng/vỡ vụn khi câu hỏi có Karnaugh map,
+    // biểu thức logic, DeMorgan...
+    const optMatch = text.match(/^([A-F])[\.\):\-]\s*(.*)/i);
     if (optMatch && currentQuestion) {
       const letter = optMatch[1].toUpperCase();
       let optText = optMatch[2].trim();
@@ -1066,10 +1074,18 @@ function parseQuizFromLines(rawLines) {
       continue;
     }
     
-    // 4. Fallback: append text to question if we haven't parsed options yet
-    if (currentQuestion && currentQuestion.options.length === 0) {
-      // Append line break if already has content
-      currentQuestion.text += (currentQuestion.text ? '\n' : '') + text;
+    // 4. Fallback: dòng không khớp mẫu nào cả (câu hỏi/đáp án/dòng đáp án).
+    // Đây thường là phần TIẾP NỐI của công thức toán bị ngắt dòng khi
+    // convert từ Word (equation bị tách thành nhiều đoạn). Thay vì bỏ mất
+    // nội dung, nối nó vào chỗ gần nhất: nếu chưa có đáp án nào thì nối
+    // vào câu hỏi, nếu đã có đáp án thì nối vào đáp án cuối cùng.
+    if (currentQuestion) {
+      if (currentQuestion.options.length === 0) {
+        currentQuestion.text += (currentQuestion.text ? '\n' : '') + text;
+      } else {
+        const lastOpt = currentQuestion.options[currentQuestion.options.length - 1];
+        lastOpt.text += (lastOpt.text ? ' ' : '') + text;
+      }
     }
   }
   
@@ -1640,8 +1656,136 @@ function loadPlayQuestion() {
   renderMathIn(elements.questionCard);
   renderMathIn(elements.playOptionsGrid);
 
-  // Setup question timer (configurable, default 60s)
+  // Nếu người dùng đang bật chế độ dịch, tự động dịch/hiển thị bản dịch
+  // cho câu hỏi mới này (có cache nên không gọi lại AI nếu đã dịch trước đó)
+  if (State.translateMode) {
+    updateTranslateButtonUI('loading');
+    applyTranslationView(q);
+  } else {
+    updateTranslateButtonUI('idle');
+  }
+}
 
+// --------------------------------------------------------------------------
+// TÍNH NĂNG DỊCH CÂU HỎI/ĐÁP ÁN (Anh <-> Việt) BẰNG AI
+// Dùng chung API Gemini đã cấu hình cho tính năng "Hỏi AI". Bản dịch được
+// cache trực tiếp trên object câu hỏi (q._translation) trong bộ nhớ của
+// phiên làm bài hiện tại, để bật/tắt qua lại không phải gọi AI nhiều lần.
+// --------------------------------------------------------------------------
+
+// Gọi AI dịch 1 câu hỏi (kèm toàn bộ đáp án) — tự nhận diện chiều dịch:
+// Anh -> Việt nếu nội dung gốc là tiếng Anh (hoặc ngôn ngữ khác), và
+// Việt -> Anh nếu nội dung gốc đã là tiếng Việt. Bản dịch bám sát ngữ cảnh
+// chuyên ngành của câu hỏi thay vì dịch máy móc từng chữ.
+async function getOrFetchTranslation(q) {
+  if (q._translation) return q._translation;
+
+  const optionsBlock = q.options.map(o => `${o.letter}. ${o.text}`).join('\n');
+
+  const prompt = `Bạn là trợ giảng song ngữ Anh-Việt chuyên dịch tài liệu học thuật/chuyên ngành (kỹ thuật, khoa học máy tính, toán, kinh tế, y khoa, v.v.) để hỗ trợ sinh viên ôn thi.
+
+QUY TẮC BẮT BUỘC:
+1. Xác định ngôn ngữ gốc của nội dung bên dưới. Nếu là tiếng Anh (hoặc bất kỳ ngôn ngữ nào khác tiếng Việt), dịch sang tiếng Việt học thuật tự nhiên. Nếu nội dung gốc đã là tiếng Việt, dịch sang tiếng Anh học thuật tự nhiên.
+2. Dịch SÁT NGHĨA THEO ĐÚNG NGỮ CẢNH CHUYÊN MÔN của câu hỏi, KHÔNG dịch word-by-word/máy móc kiểu dịch tự động thông thường. Dùng đúng thuật ngữ chuyên ngành chuẩn, phổ biến trong tài liệu học thuật tiếng Việt (hoặc tiếng Anh) của đúng lĩnh vực đang được hỏi.
+3. GIỮ NGUYÊN, KHÔNG dịch hay chỉnh sửa: công thức toán/logic viết dưới dạng LaTeX (mọi đoạn có $...$, \\neg, \\lor, \\land, \\frac, ký hiệu mũ/chỉ số...), số liệu, đơn vị đo, mã lệnh/code, tên riêng, và các từ viết tắt chuẩn ngành (CPU, RAM, TCP/IP, O(n log n)...).
+4. Không thêm giải thích, không thêm chú thích, không thêm markdown, không thêm bất kỳ chữ nào ngoài nội dung đã dịch.
+5. Chỉ trả lời DUY NHẤT một đối tượng JSON hợp lệ đúng cấu trúc bên dưới, không kèm lời dẫn, không bọc trong dấu backtick:
+{"question": "câu hỏi đã dịch", "options": [{"letter": "A", "text": "đáp án đã dịch"}]}
+
+NỘI DUNG CẦN DỊCH:
+Câu hỏi: ${q.text}
+Đáp án:
+${optionsBlock}`;
+
+  const raw = await callGeminiAPI(prompt);
+  const cleaned = raw.trim()
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/, '')
+    .replace(/```\s*$/, '');
+
+  let parsed;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch (e) {
+    throw new Error('Không đọc được bản dịch trả về từ AI, vui lòng thử lại.');
+  }
+
+  if (!parsed || typeof parsed.question !== 'string' || !Array.isArray(parsed.options)) {
+    throw new Error('Bản dịch trả về không đúng định dạng, vui lòng thử lại.');
+  }
+
+  q._translation = parsed;
+  return parsed;
+}
+
+// Hiển thị lại nội dung GỐC (không cần gọi AI, chỉ đọc lại từ q.text/q.options)
+function renderOriginalContent(q) {
+  elements.playQuestionText.textContent = q.text;
+  const buttons = elements.playOptionsGrid.querySelectorAll('.option-btn');
+  buttons.forEach(btn => {
+    const opt = q.options.find(o => o.letter === btn.dataset.letter);
+    const textEl = btn.querySelector('.option-text');
+    if (opt && textEl) textEl.textContent = opt.text;
+  });
+  renderMathIn(elements.questionCard);
+  renderMathIn(elements.playOptionsGrid);
+}
+
+// Hiển thị nội dung ĐÃ DỊCH lên đúng các phần tử đang có sẵn trên giao diện
+// (không tạo lại nút bấm, để không mất trạng thái đang chọn ở câu nhiều đáp án)
+function renderTranslatedContent(tr) {
+  elements.playQuestionText.textContent = tr.question;
+  const buttons = elements.playOptionsGrid.querySelectorAll('.option-btn');
+  buttons.forEach(btn => {
+    const letter = btn.dataset.letter;
+    const trOpt = tr.options.find(o => o.letter === letter);
+    const textEl = btn.querySelector('.option-text');
+    if (trOpt && textEl) textEl.textContent = trOpt.text;
+  });
+  renderMathIn(elements.questionCard);
+  renderMathIn(elements.playOptionsGrid);
+}
+
+// Cập nhật giao diện nút "Dịch": idle (mặc định) / loading (đang gọi AI) / active (đang hiển thị bản dịch)
+function updateTranslateButtonUI(stateName) {
+  const btn = elements.translateBtn;
+  if (!btn) return;
+  btn.classList.remove('loading', 'active');
+  if (stateName === 'loading') {
+    btn.classList.add('loading');
+    btn.innerHTML = '<span aria-hidden="true">🌐</span><span>Đang dịch...</span>';
+  } else if (stateName === 'active') {
+    btn.classList.add('active');
+    btn.innerHTML = '<span aria-hidden="true">🌐</span><span>Bản gốc</span>';
+  } else {
+    btn.innerHTML = '<span aria-hidden="true">🌐</span><span>Dịch</span>';
+  }
+}
+
+// Báo lỗi dịch cho người dùng qua khung chat AI có sẵn (ví dụ chưa cấu hình
+// API Key, mất mạng...) — tái sử dụng đúng pattern báo lỗi AI đã có sẵn
+function showTranslateError(message) {
+  openAiSidebar();
+  appendChatBubble('ai', renderAiMarkdown('⚠️ Không thể dịch câu hỏi này: ' + message), true);
+}
+
+// Gọi AI dịch (nếu chưa có cache) rồi áp dụng lên giao diện. Có kiểm tra lại
+// xem người dùng có còn đang ở đúng câu hỏi này hay không trước khi áp dụng,
+// để tránh trường hợp bấm chuyển câu quá nhanh trong lúc đang chờ AI trả lời.
+async function applyTranslationView(q) {
+  try {
+    const tr = await getOrFetchTranslation(q);
+    const stillSameQuestion = State.activeQuiz &&
+      State.activeQuiz.questions[State.currentQuestionIndex] === q;
+    if (State.translateMode && stillSameQuestion) {
+      renderTranslatedContent(tr);
+      updateTranslateButtonUI('active');
+    }
+  } catch (err) {
+    State.translateMode = false;
+    updateTranslateButtonUI('idle');
+    showTranslateError(err.message);
+  }
 }
 
 function getTimePerQuestion() {
