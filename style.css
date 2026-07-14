@@ -1749,10 +1749,17 @@ body {
 }
 
 /* AI Explain button floating on the Play question card */
-.ai-explain-play-btn {
+.question-card-actions {
   position: absolute;
   top: 14px;
   right: 14px;
+  display: flex;
+  gap: 8px;
+  z-index: 5;
+}
+
+.ai-explain-play-btn {
+  position: static;
   width: auto;
   height: auto;
   padding: 8px 14px 8px 10px;
@@ -1763,8 +1770,41 @@ body {
   color: var(--primary-hover);
   font-size: 0.85rem;
   font-weight: 700;
-  z-index: 5;
   animation: ai-btn-pulse 2.5s ease-in-out infinite;
+}
+
+.translate-play-btn {
+  background: rgba(6, 182, 212, 0.14);
+  border: 1px solid rgba(6, 182, 212, 0.4);
+  color: var(--info-hover);
+  animation: none;
+}
+
+.translate-play-btn:hover {
+  background: rgba(6, 182, 212, 0.22);
+}
+
+/* Đang gọi AI để dịch — làm mờ nhẹ + đổi con trỏ, tránh bấm lặp lại */
+.translate-play-btn.loading {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.translate-play-btn.loading span:first-child {
+  animation: translate-spin 1s linear infinite;
+  display: inline-block;
+}
+
+@keyframes translate-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Đang hiển thị bản dịch — đổi màu để người dùng biết đây không phải bản gốc */
+.translate-play-btn.active {
+  background: var(--info);
+  border-color: var(--info);
+  color: #fff;
 }
 
 .ai-explain-play-btn span:first-child {
